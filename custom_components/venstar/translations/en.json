@@ -1,0 +1,113 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Turn on Local API on the thermostat first. Fill in only what is set there.",
+        "data": {
+          "host": "Host",
+          "username": "Username",
+          "password": "Password",
+          "pin": "PIN code",
+          "ssl": "Uses an SSL certificate"
+        },
+        "data_description": {
+          "host": "Hostname or IP address of the thermostat.",
+          "pin": "Screen lock PIN, only when the thermostat asks for one.",
+          "ssl": "Needed when the thermostat has a username and password."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to {name} again",
+        "description": "The thermostat refused the stored credentials. A password or PIN left empty is kept.",
+        "data": {
+          "username": "Username",
+          "password": "Password",
+          "pin": "PIN code"
+        }
+      },
+      "reconfigure": {
+        "description": "A password or PIN left empty is kept.",
+        "data": {
+          "host": "Host",
+          "username": "Username",
+          "password": "Password",
+          "pin": "PIN code",
+          "ssl": "Uses an SSL certificate"
+        },
+        "data_description": {
+          "host": "Hostname or IP address of the thermostat."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect",
+      "invalid_auth": "Invalid authentication",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "Device is already configured",
+      "reauth_successful": "Re-authentication was successful",
+      "reconfigure_successful": "Re-configuration was successful"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "active_stage": {
+        "name": "Active stage",
+        "state": {
+          "idle": "Idle",
+          "first_stage": "First stage",
+          "second_stage": "Second stage"
+        }
+      },
+      "filter_install_time": {
+        "name": "Filter installation time"
+      },
+      "filter_usage": {
+        "name": "Filter usage"
+      },
+      "schedule_part": {
+        "name": "Schedule part",
+        "state": {
+          "morning": "Morning",
+          "day": "Day",
+          "evening": "Evening",
+          "night": "Night",
+          "inactive": "Inactive"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "command_auth": {
+      "message": "The thermostat refused the credentials, so the command was not carried out."
+    },
+    "command_refused": {
+      "message": "The thermostat refused the command: {reason}"
+    },
+    "command_unconfirmed": {
+      "message": "The command was sent, but the thermostat could not be read afterwards to confirm it: {reason}"
+    },
+    "command_not_applied": {
+      "message": "The command was sent twice, but the thermostat still does not show the requested state."
+    },
+    "thermostat_off": {
+      "message": "The thermostat is off. Give a mode together with the temperature, or turn it on first."
+    },
+    "temperature_needed": {
+      "message": "Heating and cooling need a single target temperature."
+    },
+    "range_needed": {
+      "message": "Auto mode needs a low and a high target temperature."
+    },
+    "setpoints_too_close": {
+      "message": "In auto mode the high target must be at least {delta} degrees above the low target."
+    },
+    "unsupported_mode": {
+      "message": "The thermostat has no mode {mode}."
+    },
+    "no_away_mode": {
+      "message": "This thermostat is a commercial model and has no away mode."
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "domain": "venstar",
+  "name": "Venstar",
+  "codeowners": ["@cmarko89"],
+  "config_flow": true,
+  "documentation": "https://github.com/Emkraan/homeassistant-venstar",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/Emkraan/homeassistant-venstar/issues",
+  "requirements": [],
+  "version": "0.0.0"
+}

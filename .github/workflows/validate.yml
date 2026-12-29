@@ -1,0 +1,69 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  merge_group:
+  schedule:
+    - cron: "17 5 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: Emkraan/ha-shared-workflows/.github/workflows/validate-integration.yml@3d81d859e954dbdb075cf4d120034b160a39eca9 # v1.0.1
+    # issues: write lets the shared workflow's scheduled-failure alert open and
+    # close its "Scheduled validation failing" issue.
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    with:
+      hacs-category: integration
+
+  base:
+    uses: Emkraan/.github/.github/workflows/reusable-pr-check.yml@11a99700bdd42681a3998f850d7df0b95e4f03e7 # v1.1.2
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      runs-on: '["ubuntu-24.04"]'
+
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          # Home Assistant runs on 3.14. On 3.15 many of its pinned libraries have no prebuilt package
+          # and are compiled on every run. Raise this and the cap in renovate.json together.
+          python-version: "3.14"
+
+      - name: Install test dependencies
+        # The test kit of Home Assistant itself. Each release pins the Home Assistant release it
+        # belongs to, so this tests against the current one. The second install applies Home
+        # Assistant's own version list to everything the kit leaves open.
+        run: |
+          pip install --quiet pytest-homeassistant
+          constraints=$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')
+          pip install --quiet -c "$constraints" pytest-homeassistant
+
+      - name: Run tests
+        run: python -m pytest tests -q
+
+  ci:
+    name: ci
+    needs: [validate, base, test]
+    runs-on: ubuntu-24.04
+    if: always()
+    steps:
+      - name: Report pass
+        if: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+        run: echo "All checks passed"
+      - name: Report fail
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: exit 1
