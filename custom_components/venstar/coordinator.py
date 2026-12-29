@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -227,10 +227,14 @@ class VenstarCoordinator(DataUpdateCoordinator[Thermostat]):
                     setattr(self.thermostat, read.key, value)
             self.async_update_listeners()
 
-    async def async_command(self, *steps: Step) -> None:
-        """Send commands, each confirmed from the state the thermostat reports afterwards."""
+    async def async_command(self, plan: Callable[[], Iterable[Step]]) -> None:
+        """Send commands, each confirmed from the state the thermostat reports afterwards.
+
+        ``plan`` runs once the thermostat is reserved. A command that waited behind a poll or
+        another command would otherwise be built from, and bring back, the state before it.
+        """
         async with self.client.command() as link:
-            for step in steps:
+            for step in list(plan()):
                 await self._async_step(link, step)
 
     async def _async_step(self, link: CommandLink, step: Step) -> None:

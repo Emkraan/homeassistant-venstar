@@ -180,6 +180,9 @@ class VenstarClimate(VenstarEntity, ClimateEntity):
             # There is no setpoint to hold while the thermostat is off.
             await self.async_set_hvac_mode(HVACMode.OFF)
             return
+        await self.coordinator.async_command(lambda: [self._temperature_step(requested, kwargs)])
+
+    def _temperature_step(self, requested: str | None, kwargs: dict[str, Any]) -> Step:
         mode = self.thermostat.mode if requested is None else HVAC_TO_API[requested]
 
         heat, cool = self.thermostat.heat_setpoint, self.thermostat.cool_setpoint
@@ -196,77 +199,51 @@ class VenstarClimate(VenstarEntity, ClimateEntity):
         delta = self.thermostat.setpoint_delta
         if mode == model.MODE_AUTO and heat + delta > cool:
             raise _invalid("setpoints_too_close", delta=f"{delta:g}")
-        await self._async_control(None if requested is None else mode, heat, cool, target=mode)
+        return _control_step(None if requested is None else mode, heat, cool, target=mode)
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """Set the mode. The API wants the setpoints with it."""
         mode = HVAC_TO_API[hvac_mode]
-        await self._async_control(
-            mode, self.thermostat.heat_setpoint, self.thermostat.cool_setpoint, target=None
+        await self.coordinator.async_command(
+            lambda: [
+                _control_step(
+                    mode, self.thermostat.heat_setpoint, self.thermostat.cool_setpoint, target=None
+                )
+            ]
         )
-
-    async def _async_control(
-        self, mode: int | None, heat: float | None, cool: float | None, *, target: int | None
-    ) -> None:
-        """Send mode and setpoints in one request.
-
-        ``target`` is the mode whose setpoints have to be confirmed. The setpoint of the other
-        mode is sent because the API wants both, but the thermostat may move it.
-        """
-        form: dict[str, str] = {}
-        if mode is not None:
-            form["mode"] = str(mode)
-        # Some models refuse a setpoint with more than two decimals.
-        wanted_heat = None if heat is None else round(heat, 2)
-        wanted_cool = None if cool is None else round(cool, 2)
-        if wanted_heat is not None:
-            form["heattemp"] = str(wanted_heat)
-        if wanted_cool is not None:
-            form["cooltemp"] = str(wanted_cool)
-
-        def applied(state: Thermostat, accepted: bool) -> bool:
-            if mode is not None and state.mode != mode:
-                return False
-            if target in (model.MODE_HEAT, model.MODE_AUTO) and not _same_setpoint(
-                state.heat_setpoint, wanted_heat, accepted
-            ):
-                return False
-            return target not in (model.MODE_COOL, model.MODE_AUTO) or _same_setpoint(
-                state.cool_setpoint, wanted_cool, accepted
-            )
-
-        await self.coordinator.async_command(Step(CONTROL, form, applied))
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         """Set the fan mode."""
         fan = model.FAN_ON if fan_mode == FAN_ON else model.FAN_AUTO
         await self.coordinator.async_command(
-            Step(CONTROL, {"fan": str(fan)}, lambda state, _: state.fan == fan)
+            lambda: [Step(CONTROL, {"fan": str(fan)}, lambda state, _: state.fan == fan)]
         )
 
     async def async_set_humidity(self, humidity: int) -> None:
         """Set the humidity setpoint. The API wants the related settings with it."""
-        thermostat = self.thermostat
+        await self.coordinator.async_command(lambda: [self._humidity_step(humidity)])
+
+    def _humidity_step(self, humidity: int) -> Step:
         values = {
-            model.TEMPUNITS: thermostat.setting(model.TEMPUNITS),
+            model.TEMPUNITS: self.thermostat.setting(model.TEMPUNITS),
             model.HUM_SETPOINT: humidity,
-            model.DEHUM_SETPOINT: thermostat.dehum_setpoint,
+            model.DEHUM_SETPOINT: self.thermostat.dehum_setpoint,
         }
-        await self.coordinator.async_command(
-            Step(
-                SETTINGS,
-                {key: str(value) for key, value in values.items() if value is not None},
-                lambda state, _: state.hum_setpoint == humidity,
-                setting=model.HUM_SETPOINT,
-            )
+        return Step(
+            SETTINGS,
+            {key: str(value) for key, value in values.items() if value is not None},
+            lambda state, _: state.hum_setpoint == humidity,
+            setting=model.HUM_SETPOINT,
         )
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         """Set away, hold the temperature, or return to the schedule."""
-        thermostat = self.thermostat
-        if preset_mode == PRESET_AWAY and not thermostat.identity.is_residential:
+        if preset_mode == PRESET_AWAY and not self.thermostat.identity.is_residential:
             raise _invalid("no_away_mode")
+        await self.coordinator.async_command(lambda: self._preset_steps(preset_mode))
 
+    def _preset_steps(self, preset_mode: str) -> list[Step]:
+        thermostat = self.thermostat
         steps: list[Step] = []
         schedule = thermostat.schedule
         wanted_away = model.AWAY_AWAY if preset_mode == PRESET_AWAY else model.AWAY_HOME
@@ -282,8 +259,40 @@ class VenstarClimate(VenstarEntity, ClimateEntity):
             )
             if schedule != wanted_schedule:
                 steps.append(_setting_step(model.SCHEDULE, wanted_schedule))
-        if steps:
-            await self.coordinator.async_command(*steps)
+        return steps
+
+
+def _control_step(
+    mode: int | None, heat: float | None, cool: float | None, *, target: int | None
+) -> Step:
+    """Put mode and setpoints in one request.
+
+    ``target`` is the mode whose setpoints have to be confirmed. The setpoint of the other
+    mode is sent because the API wants both, but the thermostat may move it.
+    """
+    form: dict[str, str] = {}
+    if mode is not None:
+        form["mode"] = str(mode)
+    # Some models refuse a setpoint with more than two decimals.
+    wanted_heat = None if heat is None else round(heat, 2)
+    wanted_cool = None if cool is None else round(cool, 2)
+    if wanted_heat is not None:
+        form["heattemp"] = str(wanted_heat)
+    if wanted_cool is not None:
+        form["cooltemp"] = str(wanted_cool)
+
+    def applied(state: Thermostat, accepted: bool) -> bool:
+        if mode is not None and state.mode != mode:
+            return False
+        if target in (model.MODE_HEAT, model.MODE_AUTO) and not _same_setpoint(
+            state.heat_setpoint, wanted_heat, accepted
+        ):
+            return False
+        return target not in (model.MODE_COOL, model.MODE_AUTO) or _same_setpoint(
+            state.cool_setpoint, wanted_cool, accepted
+        )
+
+    return Step(CONTROL, form, applied)
 
 
 def _setting_step(name: str, value: int) -> Step:

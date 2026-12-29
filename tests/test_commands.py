@@ -247,3 +247,38 @@ async def test_pin_goes_with_every_request(hass, thermostat, setup):
     await setup(make_entry(thermostat, pin="42"))
     await call(hass, "set_temperature", temperature=70)
     assert {request.query.get("pin") for request in thermostat.requests} == {"0042"}
+
+
+async def test_queued_command_does_not_bring_back_the_old_setpoint(hass, thermostat, setup):
+    await setup()
+    thermostat.delay = 0.02
+    await asyncio.gather(
+        call(hass, "set_temperature", hvac_mode="heat", temperature=72),
+        call(hass, "set_hvac_mode", hvac_mode="cool"),
+    )
+    assert [form["heattemp"] for form in sent(thermostat)] == ["72.0", "72.0"]
+    assert thermostat.info["mode"] == 2
+    assert thermostat.info["heattemp"] == 72
+
+
+async def test_queued_setpoint_goes_to_the_mode_set_just_before(hass, thermostat, setup):
+    await setup()
+    thermostat.delay = 0.02
+    await asyncio.gather(
+        call(hass, "set_hvac_mode", hvac_mode="cool"),
+        call(hass, "set_temperature", temperature=74),
+    )
+    assert thermostat.info["mode"] == 2
+    assert (thermostat.info["heattemp"], thermostat.info["cooltemp"]) == (69, 74)
+
+
+async def test_command_behind_a_poll_uses_what_the_poll_reads(hass, thermostat, setup):
+    entry = await setup()
+    # Changed on the thermostat itself since the last poll.
+    thermostat.info["heattemp"] = 65.0
+    thermostat.delay = 0.05
+    refresh = asyncio.create_task(entry.runtime_data.async_refresh())
+    await asyncio.sleep(0.02)
+    await call(hass, "set_hvac_mode", hvac_mode="cool")
+    await refresh
+    assert sent(thermostat) == [{"mode": "2", "heattemp": "65.0", "cooltemp": "76.0"}]

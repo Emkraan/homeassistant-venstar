@@ -144,7 +144,7 @@ The routine poll reads `/query/info`. Sensors are due every 5 minutes, alerts an
 
 The Digest header is sent up front with the last nonce and a rising count. When the thermostat answers 401, the request is repeated once with the new nonce. Two refused polls in a row start the reauthentication flow.
 
-A command holds the lock until the state has been read back. A command without an answer may still have been carried out, so the state is read first, and the command is sent again only when the state is not what was asked for.
+A command holds the lock until the state has been read back. It is put together only once it holds the lock, so a command that waited behind another one or behind a poll uses the state those left. A command without an answer may still have been carried out, so the state is read first, and the command is sent again only when the state is not what was asked for.
 
 ## Going back to the built-in integration
 
