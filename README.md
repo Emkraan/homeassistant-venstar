@@ -62,6 +62,8 @@ A Venstar ColorTouch closes the connection after every answer. With HTTPS that m
 
 Because this integration uses the same domain as the one built into Home Assistant, the custom copy replaces it after the restart. An existing Venstar entry keeps working with no changes.
 
+The first releases are betas. To see them in HACS, turn on pre-release versions for this repository.
+
 ## Configuration
 
 Turn on Local API on the thermostat, then add the integration from Settings, Devices and services.
